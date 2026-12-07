@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']          
+  pull_request:
+    branches: [main]
+  workflow_dispatch:     
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build, testes e publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Versão
+        id: version
+        shell: pwsh
+        run: |
+          # Em tags v1.2.3 usa 1.2.3; nos demais casos 0.0.0-ci.<número do run>.
+          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { '0.0.0-ci.${{ github.run_number }}' }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release -p:Version=${{ steps.version.outputs.value }}
+
+      - name: Testes
+        run: dotnet test --no-build -c Release --logger trx --results-directory TestResults
+
+      - name: Enviar resultados dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
+
+      - name: Publish (.exe único, self-contained)
+        run: >
+          dotnet publish src/VibranceCM -c Release -o publish
+          -p:PublishSingleFile=true --self-contained true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:Version=${{ steps.version.outputs.value }}
+
+      - name: Enviar executável
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibranceCM-win-x64
+          path: publish/VibranceCM.exe
+          if-no-files-found: error
+
+  release:
+    name: Release no GitHub
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VibranceCM-win-x64
+
+      - name: Compactar
+        run: zip VibranceCM-${{ github.ref_name }}-win-x64.zip VibranceCM.exe
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: VibranceCM-${{ github.ref_name }}-win-x64.zip
+          generate_release_notes: true
