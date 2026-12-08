@@ -71,6 +71,9 @@ internal sealed class MainForm : Form
         Text = "VibranceCM";
         Icon = AppIcon.Create();
         Font = SystemFonts.MessageBoxFont;
+        // Tamanhos fixos são escritos para 96 DPI (100%) e escalados para a escala da tela (125%, 150%...).
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(720, 560);
         MinimumSize = new Size(520, 420);
@@ -133,6 +136,8 @@ internal sealed class MainForm : Form
 
         Controls.Add(root);
         Controls.Add(statusStrip);
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     private void BuildTray()
@@ -217,7 +222,7 @@ internal sealed class MainForm : Form
                 try
                 {
                     using var icon = Icon.ExtractAssociatedIcon(rule.ExecutablePath);
-                    if (icon is not null) _rules.SmallImageList.Images.Add(key, icon);
+                    if (icon is not null) _rules.SmallImageList.Images.Add(key, icon.ToBitmap()); // cópia: o ícone é liberado logo abaixo
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                 {

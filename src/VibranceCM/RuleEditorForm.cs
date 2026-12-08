@@ -22,6 +22,9 @@ internal sealed class RuleEditorForm : Form
     {
         Text = isNew ? "Adicionar jogo" : "Editar jogo";
         Font = SystemFonts.MessageBoxFont;
+        // Tamanhos fixos são escritos para 96 DPI (100%) e escalados para a escala da tela (125%, 150%...).
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
@@ -63,8 +66,8 @@ internal sealed class RuleEditorForm : Form
         layout.SetColumnSpan(resolutionHint, 2);
         layout.Controls.Add(_enabled, 1, 6);
 
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Width = 90 };
-        var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, Width = 90 };
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(90, 0) };
+        var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(90, 0) };
         ok.Click += OnOk;
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
         buttons.Controls.AddRange(new Control[] { cancel, ok });
@@ -109,6 +112,8 @@ internal sealed class RuleEditorForm : Form
         _level.Value = Math.Clamp(Rule.Level, 0, 100);
         _levelLabel.Text = $"{_level.Value}%";
         _enabled.Checked = Rule.Enabled;
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     public AppRule Rule { get; }

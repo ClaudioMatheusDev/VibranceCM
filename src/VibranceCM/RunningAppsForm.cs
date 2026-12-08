@@ -14,12 +14,15 @@ internal sealed class RunningAppsForm : Form
         HideSelection = false,
         SmallImageList = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(16, 16) },
     };
-    private readonly Button _ok = new() { Text = "Adicionar", DialogResult = DialogResult.OK, Width = 100, Enabled = false };
+    private readonly Button _ok = new() { Text = "Adicionar", DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(90, 0), Enabled = false };
 
     public RunningAppsForm()
     {
         Text = "Adicionar de um programa aberto";
         Font = SystemFonts.MessageBoxFont;
+        // Tamanhos fixos são escritos para 96 DPI (100%) e escalados para a escala da tela (125%, 150%...).
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = MaximizeBox = false;
@@ -41,9 +44,9 @@ internal sealed class RunningAppsForm : Form
         _list.SelectedIndexChanged += (_, _) => _ok.Enabled = _list.SelectedItems.Count > 0;
         _list.DoubleClick += (_, _) => { if (_list.SelectedItems.Count > 0) { DialogResult = DialogResult.OK; } };
 
-        var refresh = new Button { Text = "Atualizar", Width = 100 };
+        var refresh = new Button { Text = "Atualizar", AutoSize = true, MinimumSize = new Size(90, 0) };
         refresh.Click += (_, _) => LoadApps();
-        var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, Width = 100 };
+        var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(90, 0) };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true };
         buttons.Controls.AddRange(new Control[] { cancel, _ok, refresh });
 
@@ -54,6 +57,8 @@ internal sealed class RunningAppsForm : Form
         CancelButton = cancel;
 
         Load += (_, _) => LoadApps();
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     public RunningApp? SelectedApp => _list.SelectedItems.Count > 0 ? _list.SelectedItems[0].Tag as RunningApp : null;
@@ -72,7 +77,7 @@ internal sealed class RunningAppsForm : Form
                 try
                 {
                     using var icon = Icon.ExtractAssociatedIcon(app.ExecutablePath);
-                    if (icon is not null) _list.SmallImageList.Images.Add(key, icon);
+                    if (icon is not null) _list.SmallImageList.Images.Add(key, icon.ToBitmap()); // cópia: o ícone é liberado logo abaixo
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                 {
