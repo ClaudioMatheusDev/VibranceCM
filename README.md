@@ -4,6 +4,7 @@ Aplicativo para Windows, no estilo do VibranceGUI, que muda a **vibrância digit
 
 ## Funcionalidades
 
+- Interface no estilo do Windows 11 (WPF + [WPF-UI](https://github.com/lepoco/wpfui)): fundo Mica, cartões e tema claro/escuro que segue o Windows.
 - Detecta GPU **NVIDIA** (NVAPI) ou **AMD** (ADL).
 - Vibrância padrão para o Windows e uma vibrância própria para cada jogo.
 - Troca automática quando o jogo ganha ou perde o foco (`SetWinEventHook`), mais uma verificação a cada 2 s caso o driver resete o valor.
@@ -46,7 +47,9 @@ src/VibranceCM.Core/        Biblioteca sem interface
   Monitoring/               ForegroundWatcher, RunningApps, ProcessNames
   Settings/                 AppSettings, SettingsStore (JSON), RuleMatcher
   VibranceController.cs     Decide e aplica a vibrância e a resolução de cada monitor
-src/VibranceCM/             App WinForms (janela, bandeja, editor de regras)
+src/VibranceCM/             App WPF + WPF-UI (janela, editor de regras, lista de programas) e bandeja
+  Assets/vibrancecm.ico     Ícone do app
+tools/gerar-icone.ps1       Gera o ícone (PNG em ICO, 16 a 256 px)
 tests/VibranceCM.Tests/     Testes xUnit com GPU falsa
 ```
 

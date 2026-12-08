@@ -19,17 +19,16 @@ internal static class Program
         }
 
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-
-        ApplicationConfiguration.Initialize();
         bool forceMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
-        var form = new MainForm(forceMinimized);
 
-        var registration = ThreadPool.RegisterWaitForSingleObject(showEvent, (_, _) =>
-        {
-            if (form.IsHandleCreated) form.BeginInvoke(form.ShowWindow);
-        }, null, Timeout.Infinite, executeOnlyOnce: false);
+        var app = new App(forceMinimized);
+        app.InitializeComponent();
 
-        Application.Run(form);
+        var registration = ThreadPool.RegisterWaitForSingleObject(showEvent,
+            (_, _) => app.Dispatcher.BeginInvoke(app.ShowMainWindow),
+            null, Timeout.Infinite, executeOnlyOnce: false);
+
+        app.Run();
         registration.Unregister(null);
     }
 }

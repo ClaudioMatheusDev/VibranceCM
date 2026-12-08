@@ -4,17 +4,43 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Interface em WPF; WinForms só para o ícone da bandeja (NotifyIcon) e System.Drawing. -->
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\vibrancecm.ico</ApplicationIcon>
     <AssemblyName>VibranceCM</AssemblyName>
     <Product>VibranceCM</Product>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <!-- nvapi64.dll / atiadlxx.dll são 64 bits -->
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- WFAC010 é do WinForms; a DPI por monitor (PerMonitorV2) para o WPF vem do app.manifest. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
+
+  <!-- WinForms e WPF têm tipos com o mesmo nome (Application, MessageBox...): sem usings globais do WinForms. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <!-- Main próprio em Program.cs (instância única), então App.xaml é uma página comum. -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\vibrancecm.ico" />
+    <Resource Include="Assets\vibrancecm.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\VibranceCM.Core\VibranceCM.Core.csproj" />
