@@ -1,0 +1,121 @@
+<ui:FluentWindow
+    x:Class="VibranceCM.RuleEditorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Adicionar jogo"
+    Width="600"
+    SizeToContent="Height"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    ExtendsContentIntoTitleBar="True"
+    WindowBackdropType="Mica"
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterOwner">
+
+    <StackPanel>
+        <ui:TitleBar x:Name="TitleBarControl" Title="Adicionar jogo" ShowMaximize="False" ShowMinimize="False" />
+
+        <StackPanel Margin="24,4,24,20">
+            <!-- Programa -->
+            <Grid Margin="0,0,0,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Width="48" Height="48" Background="{DynamicResource ControlFillColorSecondaryBrush}" CornerRadius="10">
+                    <Grid>
+                        <Image x:Name="ExeIcon" Width="32" Height="32" />
+                        <ui:SymbolIcon x:Name="ExePlaceholder" Symbol="Games24" FontSize="26" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderName" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Novo jogo" />
+                    <TextBlock Style="{StaticResource Caption}" Text="A regra vale quando este .exe estiver em primeiro plano." />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Margin="0,0,0,6" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Executável" />
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBox x:Name="PathBox" PlaceholderText="C:\Jogos\jogo.exe ou só jogo.exe" TextChanged="OnPathChanged" />
+                <ui:Button Grid.Column="1" Margin="8,0,0,0" Click="OnBrowseClick" Icon="{ui:SymbolIcon FolderOpen24}" Content="Procurar" />
+            </Grid>
+
+            <TextBlock Margin="0,0,0,6" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Nome" />
+            <ui:TextBox x:Name="NameBox" Margin="0,0,0,18" PlaceholderText="Como o jogo aparece na lista" TextChanged="OnNameChanged" />
+
+            <!-- Vibrância -->
+            <ui:Card Margin="0,0,0,8" Padding="16,12">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon Symbol="Color24" FontSize="20" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Vibrância no jogo" />
+                            <TextBlock x:Name="LevelHint" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <TextBlock
+                            x:Name="LevelText"
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    </Grid>
+                    <Slider
+                        x:Name="LevelSlider"
+                        Margin="0,12,0,0"
+                        IsSnapToTickEnabled="True"
+                        Maximum="100"
+                        Minimum="0"
+                        TickFrequency="1"
+                        ValueChanged="OnLevelChanged" />
+                </StackPanel>
+            </ui:Card>
+
+            <!-- Resolução -->
+            <ui:Card Margin="0,0,0,8" Padding="16,12">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon Symbol="ResizeLarge24" FontSize="20" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Trocar a resolução" />
+                            <TextBlock Style="{StaticResource Caption}" Text="Só no monitor do jogo, enquanto ele estiver na frente. A original volta ao sair." />
+                        </StackPanel>
+                        <ui:ToggleSwitch x:Name="ResolutionSwitch" Grid.Column="2" VerticalAlignment="Center" Click="OnResolutionSwitchClick" />
+                    </Grid>
+                    <ComboBox x:Name="ResolutionBox" Margin="0,12,0,0" />
+                </StackPanel>
+            </ui:Card>
+
+            <!-- Ativa -->
+            <ui:CardControl Margin="0,0,0,20" Icon="{ui:SymbolIcon CheckmarkCircle24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Regra ativa" />
+                        <TextBlock Style="{StaticResource Caption}" Text="Desative para manter a regra salva sem aplicá-la." />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="EnabledSwitch" />
+            </ui:CardControl>
+
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <ui:Button MinWidth="110" Click="OnCancelClick" Content="Cancelar" IsCancel="True" />
+                <ui:Button MinWidth="110" Margin="8,0,0,0" Appearance="Primary" Click="OnSaveClick" Content="Salvar" IsDefault="True" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>
