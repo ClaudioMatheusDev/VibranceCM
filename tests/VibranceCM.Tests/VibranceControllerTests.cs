@@ -10,6 +10,7 @@ public class VibranceControllerTests
     private const string D1 = @"\\.\DISPLAY1";
     private const string D2 = @"\\.\DISPLAY2";
     private const string GamePath = @"C:\Games\cs2\cs2.exe";
+    private const string GameExe = "cs2.exe";
 
     private static (FakeVibranceProvider gpu, VibranceController controller, AppSettings settings) Create()
     {
@@ -26,7 +27,7 @@ public class VibranceControllerTests
     public void Game_in_foreground_applies_its_level_to_all_monitors()
     {
         var (gpu, controller, _) = Create();
-        controller.OnForegroundChanged(new ForegroundInfo(1, GamePath, D1));
+        controller.OnForegroundChanged(new ForegroundInfo(1, GameExe, D1));
 
         Assert.Equal(200, gpu.Levels[D1]);
         Assert.Equal(200, gpu.Levels[D2]);
@@ -37,8 +38,8 @@ public class VibranceControllerTests
     public void Leaving_the_game_restores_windows_level()
     {
         var (gpu, controller, _) = Create();
-        controller.OnForegroundChanged(new ForegroundInfo(1, GamePath, D1));
-        controller.OnForegroundChanged(new ForegroundInfo(2, @"C:\Windows\explorer.exe", D1));
+        controller.OnForegroundChanged(new ForegroundInfo(1, GameExe, D1));
+        controller.OnForegroundChanged(new ForegroundInfo(2, "explorer.exe", D1));
 
         Assert.Equal(100, gpu.Levels[D1]);
         Assert.Null(controller.ActiveRule);
@@ -49,7 +50,7 @@ public class VibranceControllerTests
     {
         var (gpu, controller, settings) = Create();
         settings.OnlyGameMonitor = true;
-        controller.OnForegroundChanged(new ForegroundInfo(1, GamePath, D2));
+        controller.OnForegroundChanged(new ForegroundInfo(1, GameExe, D2));
 
         Assert.Equal(100, gpu.Levels[D1]);
         Assert.Equal(200, gpu.Levels[D2]);
@@ -59,7 +60,7 @@ public class VibranceControllerTests
     public void Does_not_write_to_driver_when_value_already_matches()
     {
         var (gpu, controller, _) = Create();
-        var game = new ForegroundInfo(1, GamePath, D1);
+        var game = new ForegroundInfo(1, GameExe, D1);
         controller.OnForegroundChanged(game);
         int calls = gpu.SetCalls;
 
@@ -71,7 +72,7 @@ public class VibranceControllerTests
     public void Reapplies_when_driver_resets_the_value()
     {
         var (gpu, controller, _) = Create();
-        var game = new ForegroundInfo(1, GamePath, D1);
+        var game = new ForegroundInfo(1, GameExe, D1);
         controller.OnForegroundChanged(game);
 
         gpu.Levels[D1] = 100; // driver resetou
@@ -83,7 +84,7 @@ public class VibranceControllerTests
     public void Pause_applies_windows_level_and_ignores_rules()
     {
         var (gpu, controller, _) = Create();
-        controller.OnForegroundChanged(new ForegroundInfo(1, GamePath, D1));
+        controller.OnForegroundChanged(new ForegroundInfo(1, GameExe, D1));
         controller.SetPaused(true);
 
         Assert.Equal(100, gpu.Levels[D1]);

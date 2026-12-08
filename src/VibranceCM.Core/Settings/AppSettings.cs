@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using VibranceCM.Core.Display;
+
 namespace VibranceCM.Core.Settings;
 
 /// <summary>Regra de vibrância para um programa (normalmente um jogo).</summary>
@@ -13,6 +16,10 @@ public sealed class AppRule
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Resolução a usar no monitor do jogo enquanto ele estiver na frente; null = não mexer.</summary>
+    public DisplayMode? Resolution { get; set; }
+
+    [JsonIgnore] // calculado a partir do caminho; não precisa ir para o settings.json
     public string FileName => Path.GetFileName(ExecutablePath);
 }
 

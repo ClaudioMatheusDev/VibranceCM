@@ -1,4 +1,5 @@
 using VibranceCM.Core;
+using VibranceCM.Core.Display;
 using VibranceCM.Core.Gpu;
 using VibranceCM.Core.Monitoring;
 using VibranceCM.Core.Settings;
@@ -11,7 +12,8 @@ internal sealed class MainForm : Form
     private readonly SettingsStore _store = new();
     private readonly AppSettings _settings;
     private readonly IVibranceProvider? _provider;
-    private readonly VibranceController? _controller;
+    private readonly VibranceController _controller;
+    private readonly DisplayModeService _displayModes = new();
     private readonly ForegroundWatcher _watcher;
     private readonly bool _startHidden;
     private bool _exiting;
@@ -43,26 +45,24 @@ internal sealed class MainForm : Form
         _startHidden = forceMinimized || _settings.StartMinimized;
 
         _provider = VibranceProviderFactory.TryCreate(out var diagnostics);
-        if (_provider is not null)
-        {
-            _controller = new VibranceController(_provider, _settings);
-            _controller.ActiveRuleChanged += (_, _) => UpdateStatus();
-            _controller.Error += (_, message) => _status.Text = message;
-        }
+        // Sem NVIDIA/AMD o controller ainda cuida da resolução por jogo.
+        _controller = new VibranceController(_provider, _settings, _displayModes);
+        _controller.ActiveRuleChanged += (_, _) => UpdateStatus();
+        _controller.Error += (_, message) => _status.Text = message;
 
         BuildLayout();
         BuildTray();
         LoadValues(diagnostics);
 
         _watcher = new ForegroundWatcher();
-        _watcher.ForegroundChanged += (_, info) => _controller?.OnForegroundChanged(info);
+        _watcher.ForegroundChanged += (_, info) => _controller.OnForegroundChanged(info);
 
         // Rede de segurança: o driver pode resetar a vibrância (troca de resolução, outro app etc.).
-        _pollTimer.Tick += (_, _) => _controller?.OnForegroundChanged(ForegroundWatcher.Current());
+        _pollTimer.Tick += (_, _) => _controller.OnForegroundChanged(ForegroundWatcher.Current());
         _pollTimer.Start();
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _store.Save(_settings); };
 
-        _controller?.OnForegroundChanged(ForegroundWatcher.Current());
+        _controller.OnForegroundChanged(ForegroundWatcher.Current());
         UpdateStatus();
     }
 
@@ -71,8 +71,11 @@ internal sealed class MainForm : Form
         Text = "VibranceCM";
         Icon = AppIcon.Create();
         Font = SystemFonts.MessageBoxFont;
+        // Tamanhos fixos são escritos para 96 DPI (100%) e escalados para a escala da tela (125%, 150%...).
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(640, 520);
+        ClientSize = new Size(720, 560);
         MinimumSize = new Size(520, 420);
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -101,20 +104,23 @@ internal sealed class MainForm : Form
 
         // Jogos
         var rulesGroup = new GroupBox { Text = "Jogos e programas", Dock = DockStyle.Fill, Padding = new Padding(8) };
-        _rules.Columns.Add("Programa", 200);
-        _rules.Columns.Add("Vibrância", 80);
+        _rules.Columns.Add("Programa", 170);
+        _rules.Columns.Add("Vibrância", 75);
+        _rules.Columns.Add("Resolução", 140);
         _rules.Columns.Add("Executável", 300);
         _rules.DoubleClick += (_, _) => EditSelected();
         _rules.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
 
-        var add = new Button { Text = "Adicionar...", AutoSize = true };
+        var addRunning = new Button { Text = "Adicionar de um programa aberto...", AutoSize = true };
+        var add = new Button { Text = "Adicionar .exe...", AutoSize = true };
         var edit = new Button { Text = "Editar...", AutoSize = true };
         var remove = new Button { Text = "Remover", AutoSize = true };
-        add.Click += (_, _) => AddRule();
+        addRunning.Click += (_, _) => AddFromRunningApp();
+        add.Click += (_, _) => AddRule(null);
         edit.Click += (_, _) => EditSelected();
         remove.Click += (_, _) => RemoveSelected();
         var ruleButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true };
-        ruleButtons.Controls.AddRange(new Control[] { add, edit, remove });
+        ruleButtons.Controls.AddRange(new Control[] { addRunning, add, edit, remove });
 
         rulesGroup.Controls.Add(_rules);
         rulesGroup.Controls.Add(ruleButtons);
@@ -130,6 +136,8 @@ internal sealed class MainForm : Form
 
         Controls.Add(root);
         Controls.Add(statusStrip);
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     private void BuildTray()
@@ -151,17 +159,27 @@ internal sealed class MainForm : Form
 
     private void LoadValues(IReadOnlyList<string> diagnostics)
     {
+        var lines = new List<string>();
         if (_provider is null)
         {
             _gpuLabel.ForeColor = Color.Firebrick;
-            _gpuLabel.Text = "Nenhuma GPU NVIDIA ou AMD compatível encontrada. As regras podem ser editadas, mas nada será aplicado." +
-                             (diagnostics.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, diagnostics) : string.Empty);
+            lines.Add("Nenhuma GPU NVIDIA ou AMD compatível encontrada: a vibrância não será alterada, mas a resolução por jogo funciona.");
+            lines.AddRange(diagnostics);
         }
         else
         {
             string monitors = string.Join(", ", _provider.Displays.Select(d => d.DeviceName.Replace(@"\\.\", string.Empty)));
-            _gpuLabel.Text = $"{_provider.VendorName} — {_provider.Displays.Count} monitor(es): {monitors}";
+            lines.Add($"{_provider.VendorName} — {_provider.Displays.Count} monitor(es): {monitors}");
         }
+
+        var (nvidiaInstalled, amdInstalled) = VibranceProviderFactory.DetectInstalledDrivers();
+        string? conflict = VibranceProviderFactory.BuildDriverConflictWarning(nvidiaInstalled, amdInstalled, _provider?.VendorName);
+        if (conflict is not null)
+        {
+            _gpuLabel.ForeColor = Color.DarkOrange;
+            lines.Add("⚠ " + conflict);
+        }
+        _gpuLabel.Text = string.Join(Environment.NewLine, lines);
 
         _windowsLevel.Value = Math.Clamp(_settings.WindowsLevel, 0, 100);
         _windowsLevelLabel.Text = $"{_windowsLevel.Value}%";
@@ -201,10 +219,18 @@ internal sealed class MainForm : Form
             string key = rule.ExecutablePath.ToLowerInvariant();
             if (!_rules.SmallImageList.Images.ContainsKey(key) && File.Exists(rule.ExecutablePath))
             {
-                using var icon = Icon.ExtractAssociatedIcon(rule.ExecutablePath);
-                if (icon is not null) _rules.SmallImageList.Images.Add(key, icon);
+                try
+                {
+                    using var icon = Icon.ExtractAssociatedIcon(rule.ExecutablePath);
+                    if (icon is not null) _rules.SmallImageList.Images.Add(key, icon.ToBitmap()); // cópia: o ícone é liberado logo abaixo
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    // sem ícone
+                }
             }
-            var item = new ListViewItem(new[] { rule.Name, $"{rule.Level}%", rule.ExecutablePath }, key)
+            string resolution = rule.Resolution?.ToString() ?? "—";
+            var item = new ListViewItem(new[] { rule.Name, $"{rule.Level}%", resolution, rule.ExecutablePath }, key)
             {
                 Tag = rule,
                 ForeColor = rule.Enabled ? SystemColors.WindowText : SystemColors.GrayText,
@@ -214,14 +240,41 @@ internal sealed class MainForm : Form
         _rules.EndUpdate();
     }
 
-    private void AddRule()
+    /// <summary>Resoluções suportadas por qualquer monitor conectado.</summary>
+    private IReadOnlyList<DisplayMode> SupportedModes() =>
+        Screen.AllScreens
+            .SelectMany(s => _displayModes.GetSupportedModes(s.DeviceName))
+            .Distinct()
+            .OrderByDescending(m => m.Width).ThenByDescending(m => m.Height).ThenByDescending(m => m.Frequency)
+            .ToList();
+
+    private void AddFromRunningApp()
     {
-        using var editor = new RuleEditorForm(null, MinPercent);
+        using var picker = new RunningAppsForm();
+        if (picker.ShowDialog(this) != DialogResult.OK || picker.SelectedApp is not { } app) return;
+
+        AddRule(new AppRule
+        {
+            Name = Path.GetFileNameWithoutExtension(app.ExecutableName),
+            ExecutablePath = app.ExecutablePath ?? app.ExecutableName,
+        });
+    }
+
+    private void AddRule(AppRule? prefill)
+    {
+        using var editor = new RuleEditorForm(prefill, isNew: true, MinPercent, SupportedModes());
         if (editor.ShowDialog(this) != DialogResult.OK) return;
 
+        // A regra casa pelo nome do .exe, então não faz sentido ter duas para o mesmo nome.
         var existing = _settings.Rules.FirstOrDefault(r =>
-            string.Equals(r.ExecutablePath, editor.Rule.ExecutablePath, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null) _settings.Rules.Remove(existing);
+            string.Equals(r.FileName, editor.Rule.FileName, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            if (MessageBox.Show(this, $"Já existe uma regra para {editor.Rule.FileName} (\"{existing.Name}\"). Substituir?", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            _settings.Rules.Remove(existing);
+        }
         _settings.Rules.Add(editor.Rule);
         RefreshRules();
         SettingsChanged();
@@ -230,7 +283,7 @@ internal sealed class MainForm : Form
     private void EditSelected()
     {
         if (_rules.SelectedItems.Count == 0 || _rules.SelectedItems[0].Tag is not AppRule rule) return;
-        using var editor = new RuleEditorForm(rule, MinPercent);
+        using var editor = new RuleEditorForm(rule, isNew: false, MinPercent, SupportedModes());
         if (editor.ShowDialog(this) != DialogResult.OK) return;
 
         int index = _settings.Rules.IndexOf(rule);
@@ -251,7 +304,7 @@ internal sealed class MainForm : Form
 
     private void SettingsChanged()
     {
-        _controller?.UpdateSettings(_settings);
+        _controller.UpdateSettings(_settings);
         _saveTimer.Stop();
         _saveTimer.Start();
         UpdateStatus();
@@ -259,7 +312,7 @@ internal sealed class MainForm : Form
 
     private void SetPaused(bool paused)
     {
-        _controller?.SetPaused(paused);
+        _controller.SetPaused(paused);
         _tray.Icon = AppIcon.Create(paused);
         UpdateStatus();
     }
@@ -268,9 +321,10 @@ internal sealed class MainForm : Form
     {
         string text = _controller switch
         {
-            null => "Sem GPU compatível",
-            { Paused: true } => "Pausado — vibrância do Windows aplicada",
-            { ActiveRule: { } rule } => $"Jogo ativo: {rule.Name} ({rule.Level}%)",
+            { Paused: true } => "Pausado — vibrância e resolução do Windows",
+            { ActiveRule: { } rule } => $"Jogo ativo: {rule.Name} ({rule.Level}%" +
+                                        (rule.Resolution is null ? ")" : $", {rule.Resolution})"),
+            _ when _provider is null => "Sem GPU compatível para vibrância",
             _ => $"Windows ({_settings.WindowsLevel}%)",
         };
         _status.Text = text;
@@ -325,7 +379,7 @@ internal sealed class MainForm : Form
         _pollTimer.Stop();
         if (_saveTimer.Enabled) { _saveTimer.Stop(); _store.Save(_settings); }
         _watcher.Dispose();
-        _controller?.RestoreWindowsLevel();
+        _controller.RestoreAll();
         _provider?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
