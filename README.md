@@ -74,9 +74,3 @@ Para gerar um `.exe` único:
 dotnet publish src/VibranceCM -c Release -p:PublishSingleFile=true --self-contained true -o publish
 ```
 
-## Limitações conhecidas e próximos passos
-
-- Só foi testado em uma máquina sem GPU NVIDIA/AMD: as chamadas reais à NVAPI e à ADL ainda precisam ser validadas em hardware.
-- NVIDIA: usar `NvAPI_GetDVCInfoEx`/`SetDVCLevelEx` para permitir valores abaixo de 50%.
-- AMD: a ADL está sendo substituída pela ADLX; drivers futuros podem exigir um provedor ADLX.
-- Ideias: opção "só em tela cheia", atalho de teclado para pausar e aviso de atualização.
