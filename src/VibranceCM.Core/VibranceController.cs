@@ -1,3 +1,4 @@
+using VibranceCM.Core.Display;
 using VibranceCM.Core.Gpu;
 using VibranceCM.Core.Monitoring;
 using VibranceCM.Core.Settings;
@@ -5,22 +6,31 @@ using VibranceCM.Core.Settings;
 namespace VibranceCM.Core;
 
 /// <summary>
-/// Decide qual vibrância cada monitor deve ter a partir da janela em primeiro plano
-/// e das regras, e aplica no driver só quando o valor atual for diferente.
+/// Decide a vibrância de cada monitor e a resolução do monitor do jogo a partir da janela
+/// em primeiro plano e das regras. Só mexe no driver quando o valor atual é diferente.
 /// </summary>
 public sealed class VibranceController
 {
-    private readonly IVibranceProvider _provider;
+    private readonly IVibranceProvider? _provider;
+    private readonly IDisplayModeService? _displayModes;
     private AppSettings _settings;
     private ForegroundInfo? _foreground;
 
-    public VibranceController(IVibranceProvider provider, AppSettings settings)
+    // Monitor cuja resolução foi trocada por nós e precisa ser restaurado.
+    private string? _resolutionChangedOn;
+    // Última troca recusada pelo monitor: não tenta de novo até o jogo sair da frente.
+    private (string Device, DisplayMode Mode)? _failedResolution;
+
+    /// <param name="provider">GPU para a vibrância; null se não houver NVIDIA/AMD (a resolução continua funcionando).</param>
+    /// <param name="displayModes">Serviço de resolução; null desativa a troca de resolução.</param>
+    public VibranceController(IVibranceProvider? provider, AppSettings settings, IDisplayModeService? displayModes = null)
     {
         _provider = provider;
         _settings = settings;
+        _displayModes = displayModes;
     }
 
-    public IVibranceProvider Provider => _provider;
+    public IVibranceProvider? Provider => _provider;
 
     /// <summary>Regra em uso no momento (null = vibrância do Windows).</summary>
     public AppRule? ActiveRule { get; private set; }
@@ -30,7 +40,7 @@ public sealed class VibranceController
     /// <summary>Disparado quando a regra ativa muda.</summary>
     public event EventHandler? ActiveRuleChanged;
 
-    /// <summary>Disparado quando o driver recusa um ajuste.</summary>
+    /// <summary>Disparado quando o driver ou o monitor recusa um ajuste.</summary>
     public event EventHandler<string>? Error;
 
     public void UpdateSettings(AppSettings settings)
@@ -51,11 +61,12 @@ public sealed class VibranceController
         Reevaluate();
     }
 
-    /// <summary>Volta todos os monitores para a vibrância do Windows (ao sair do app).</summary>
-    public void RestoreWindowsLevel()
+    /// <summary>Volta vibrância e resolução ao normal do Windows (ao sair do app).</summary>
+    public void RestoreAll()
     {
-        foreach (var display in _provider.Displays)
-            Apply(display, _settings.WindowsLevel);
+        foreach (var display in Displays)
+            ApplyVibrance(display, _settings.WindowsLevel);
+        RestoreResolution();
     }
 
     /// <summary>Reaplica o estado atual; chamar também periodicamente, porque o driver pode resetar o valor.</summary>
@@ -63,13 +74,14 @@ public sealed class VibranceController
     {
         var rule = Paused ? null : RuleMatcher.Find(_settings.Rules, _foreground);
 
-        foreach (var display in _provider.Displays)
+        foreach (var display in Displays)
         {
             bool gameOnThisDisplay = rule is not null &&
-                (!_settings.OnlyGameMonitor ||
-                 string.Equals(display.DeviceName, _foreground?.MonitorDeviceName, StringComparison.OrdinalIgnoreCase));
-            Apply(display, gameOnThisDisplay ? rule!.Level : _settings.WindowsLevel);
+                (!_settings.OnlyGameMonitor || SameDevice(display.DeviceName, _foreground?.MonitorDeviceName));
+            ApplyVibrance(display, gameOnThisDisplay ? rule!.Level : _settings.WindowsLevel);
         }
+
+        ApplyResolution(rule);
 
         if (!ReferenceEquals(rule, ActiveRule))
         {
@@ -78,12 +90,14 @@ public sealed class VibranceController
         }
     }
 
-    private void Apply(GpuDisplay display, int percent)
+    private IReadOnlyList<GpuDisplay> Displays => _provider?.Displays ?? Array.Empty<GpuDisplay>();
+
+    private void ApplyVibrance(GpuDisplay display, int percent)
     {
         try
         {
             int target = display.Range.ToRaw(percent);
-            if (_provider.GetRawLevel(display) != target)
+            if (_provider!.GetRawLevel(display) != target)
                 _provider.SetRawLevel(display, target);
         }
         catch (GpuException ex)
@@ -91,4 +105,46 @@ public sealed class VibranceController
             Error?.Invoke(this, ex.Message);
         }
     }
+
+    private void ApplyResolution(AppRule? rule)
+    {
+        if (_displayModes is null) return;
+
+        DisplayMode? desired = rule?.Resolution;
+        string? device = desired is null ? null : _foreground?.MonitorDeviceName;
+
+        // Jogo saiu da frente, mudou de monitor ou não pede resolução: restaura o que trocamos.
+        if (_resolutionChangedOn is not null && !SameDevice(_resolutionChangedOn, device))
+            RestoreResolution();
+
+        if (device is null || desired is null)
+        {
+            _failedResolution = null;
+            return;
+        }
+
+        if (_failedResolution is { } failed && SameDevice(failed.Device, device) && failed.Mode == desired) return;
+
+        var current = _displayModes.GetCurrent(device);
+        if (current is not null && desired.IsSatisfiedBy(current)) return;
+
+        if (_displayModes.TrySet(device, desired, out string? error))
+        {
+            _resolutionChangedOn = device;
+        }
+        else
+        {
+            _failedResolution = (device, desired);
+            Error?.Invoke(this, error ?? $"Não foi possível usar {desired} em {device}.");
+        }
+    }
+
+    private void RestoreResolution()
+    {
+        if (_displayModes is null || _resolutionChangedOn is null) return;
+        _displayModes.Restore(_resolutionChangedOn);
+        _resolutionChangedOn = null;
+    }
+
+    private static bool SameDevice(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

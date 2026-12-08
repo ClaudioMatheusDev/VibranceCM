@@ -1,3 +1,5 @@
+using VibranceCM.Core.Display;
+
 namespace VibranceCM.Core.Settings;
 
 /// <summary>Regra de vibrância para um programa (normalmente um jogo).</summary>
@@ -12,6 +14,9 @@ public sealed class AppRule
     public int Level { get; set; } = 80;
 
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Resolução a usar no monitor do jogo enquanto ele estiver na frente; null = não mexer.</summary>
+    public DisplayMode? Resolution { get; set; }
 
     public string FileName => Path.GetFileName(ExecutablePath);
 }

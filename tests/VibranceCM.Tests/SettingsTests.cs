@@ -1,3 +1,5 @@
+using VibranceCM.Core.Display;
+using VibranceCM.Core.Gpu;
 using VibranceCM.Core.Monitoring;
 using VibranceCM.Core.Settings;
 
@@ -49,22 +51,65 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
-    public void Matcher_prefers_full_path_then_file_name()
+    public void Matcher_uses_only_the_executable_name_ignoring_case()
     {
-        var exact = new AppRule { Name = "A", ExecutablePath = @"C:\Steam\game.exe" };
-        var other = new AppRule { Name = "B", ExecutablePath = @"D:\Old\game.exe" };
-        var rules = new[] { other, exact };
+        var rule = new AppRule { Name = "A", ExecutablePath = @"C:\Steam\game.exe" };
+        Assert.Same(rule, RuleMatcher.Find(new[] { rule }, new ForegroundInfo(1, "GAME.exe", null)));
+        Assert.Null(RuleMatcher.Find(new[] { rule }, new ForegroundInfo(1, "other.exe", null)));
+    }
 
-        Assert.Same(exact, RuleMatcher.Find(rules, new ForegroundInfo(1, @"c:\steam\GAME.exe", null)));
-        // Caminho não bate (jogo mudou de pasta ou processo protegido): casa pelo nome do .exe.
-        Assert.Same(other, RuleMatcher.Find(rules, new ForegroundInfo(1, "game.exe", null)));
+    [Fact]
+    public void Matcher_accepts_rules_saved_with_only_the_name()
+    {
+        // Jogos protegidos adicionados pela lista de programas abertos ficam só com o nome.
+        var rule = new AppRule { ExecutablePath = "VALORANT-Win64-Shipping.exe" };
+        Assert.Same(rule, RuleMatcher.Find(new[] { rule }, new ForegroundInfo(1, "valorant-win64-shipping.exe", null)));
+    }
+
+    [Fact]
+    public void Matcher_handles_executables_without_exe_extension()
+    {
+        // A lista de processos do Windows dá "soffice.bin" e o watcher acrescenta ".exe".
+        var rule = new AppRule { ExecutablePath = @"C:\LibreOffice\program\soffice.bin" };
+        Assert.Same(rule, RuleMatcher.Find(new[] { rule }, new ForegroundInfo(1, "soffice.bin.exe", null)));
     }
 
     [Fact]
     public void Matcher_ignores_disabled_rules()
     {
         var rules = new[] { new AppRule { ExecutablePath = @"C:\g.exe", Enabled = false } };
-        Assert.Null(RuleMatcher.Find(rules, new ForegroundInfo(1, @"C:\g.exe", null)));
+        Assert.Null(RuleMatcher.Find(rules, new ForegroundInfo(1, "g.exe", null)));
+    }
+
+    [Fact]
+    public void Resolution_survives_save_and_load()
+    {
+        var store = new SettingsStore(SettingsPath);
+        store.Save(new AppSettings
+        {
+            Rules =
+            {
+                new AppRule { ExecutablePath = "cs2.exe", Resolution = new DisplayMode(1280, 960, 144) },
+                new AppRule { ExecutablePath = "other.exe" },
+            },
+        });
+
+        var loaded = store.Load();
+        Assert.Equal(new DisplayMode(1280, 960, 144), loaded.Rules[0].Resolution);
+        Assert.Null(loaded.Rules[1].Resolution);
+    }
+
+    [Fact]
+    public void Driver_conflict_warning_only_when_both_are_installed()
+    {
+        Assert.Null(VibranceProviderFactory.BuildDriverConflictWarning(true, false, "NVIDIA"));
+        Assert.Null(VibranceProviderFactory.BuildDriverConflictWarning(false, true, "AMD"));
+        Assert.Null(VibranceProviderFactory.BuildDriverConflictWarning(false, false, null));
+
+        string? warning = VibranceProviderFactory.BuildDriverConflictWarning(true, true, "NVIDIA");
+        Assert.NotNull(warning);
+        Assert.Contains("Usando: NVIDIA", warning);
+        Assert.Contains("Nenhum dos dois", VibranceProviderFactory.BuildDriverConflictWarning(true, true, null));
     }
 
     public void Dispose()

@@ -37,4 +37,26 @@ public static class VibranceProviderFactory
         }
         return null;
     }
+
+    /// <summary>Verifica quais drivers têm a DLL instalada na pasta do sistema.</summary>
+    public static (bool Nvidia, bool Amd) DetectInstalledDrivers()
+    {
+        string system = Environment.SystemDirectory;
+        string nvidia = Environment.Is64BitProcess ? "nvapi64.dll" : "nvapi.dll";
+        string amd = Environment.Is64BitProcess ? "atiadlxx.dll" : "atiadlxy.dll";
+        return (File.Exists(Path.Combine(system, nvidia)), File.Exists(Path.Combine(system, amd)));
+    }
+
+    /// <summary>
+    /// Aviso para quando os drivers da NVIDIA e da AMD estão instalados juntos.
+    /// Diferente do vibranceGUI, o app não se recusa a abrir: notebooks com GPU integrada AMD
+    /// e dedicada NVIDIA têm os dois drivers de propósito.
+    /// </summary>
+    public static string? BuildDriverConflictWarning(bool nvidiaInstalled, bool amdInstalled, string? vendorInUse)
+    {
+        if (!nvidiaInstalled || !amdInstalled) return null;
+        string inUse = vendorInUse is null ? "Nenhum dos dois respondeu." : $"Usando: {vendorInUse}.";
+        return "Drivers NVIDIA e AMD estão instalados ao mesmo tempo. " + inUse +
+               " Se você trocou de placa de vídeo, desinstale o driver antigo (por exemplo, com o Display Driver Uninstaller).";
+    }
 }

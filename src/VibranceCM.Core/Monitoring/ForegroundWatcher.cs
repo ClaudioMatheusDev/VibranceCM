@@ -41,40 +41,10 @@ public sealed class ForegroundWatcher : IDisposable
         GetWindowThreadProcessId(hwnd, out int pid);
         if (pid == 0) return null;
 
-        string? path = GetProcessPath(pid);
-        if (string.IsNullOrEmpty(path)) return null;
+        string? name = ProcessNames.TryGetExecutableName(pid);
+        if (string.IsNullOrEmpty(name)) return null;
 
-        return new ForegroundInfo(pid, path, GetMonitorDeviceName(hwnd));
-    }
-
-    private static string? GetProcessPath(int pid)
-    {
-        IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-        if (process != IntPtr.Zero)
-        {
-            try
-            {
-                var buffer = new StringBuilder(1024);
-                int size = buffer.Capacity;
-                if (QueryFullProcessImageName(process, 0, buffer, ref size))
-                    return buffer.ToString();
-            }
-            finally
-            {
-                CloseHandle(process);
-            }
-        }
-
-        // Processos protegidos (alguns anti-cheats) negam o caminho; o nome ainda permite casar a regra.
-        try
-        {
-            using var p = Process.GetProcessById(pid);
-            return p.ProcessName + ".exe";
-        }
-        catch (ArgumentException)
-        {
-            return null; // processo já terminou
-        }
+        return new ForegroundInfo(pid, name, GetMonitorDeviceName(hwnd));
     }
 
     private static string? GetMonitorDeviceName(IntPtr hwnd)
