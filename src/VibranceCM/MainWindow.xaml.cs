@@ -24,7 +24,12 @@ public partial class MainWindow : FluentWindow
 
         LoadValues();
         _app.StateChanged += OnAppStateChanged;
-        Closed += (_, _) => _app.StateChanged -= OnAppStateChanged;
+        _app.GpuChanged += OnGpuChanged;
+        Closed += (_, _) =>
+        {
+            _app.StateChanged -= OnAppStateChanged;
+            _app.GpuChanged -= OnGpuChanged;
+        };
         UpdateStatus();
     }
 
@@ -33,6 +38,24 @@ public partial class MainWindow : FluentWindow
     private void LoadValues()
     {
         _loading = true;
+
+        LoadGpu();
+
+        WindowsLevelSlider.Value = Math.Clamp(Settings.WindowsLevel, 0, 100);
+        WindowsLevelText.Text = $"{Settings.WindowsLevel}%";
+        OnlyGameMonitorSwitch.IsChecked = Settings.OnlyGameMonitor;
+        StartMinimizedSwitch.IsChecked = Settings.StartMinimized;
+        StartWithWindowsSwitch.IsChecked = StartupManager.IsEnabled;
+        FooterText.Text = $"VibranceCM {typeof(App).Assembly.GetName().Version?.ToString(3)} · Fechar a janela mantém o app rodando na bandeja.";
+        RefreshRules();
+
+        _loading = false;
+    }
+
+    /// <summary>Seção "Placa de vídeo" e avisos de driver; refeita quando os monitores são relidos.</summary>
+    private void LoadGpu()
+    {
+        GpuInfo.IsOpen = false;
 
         var provider = _app.Provider;
         if (provider is null)
@@ -54,17 +77,9 @@ public partial class MainWindow : FluentWindow
         var (nvidia, amd) = VibranceProviderFactory.DetectInstalledDrivers();
         string? conflict = VibranceProviderFactory.BuildDriverConflictWarning(nvidia, amd, provider?.VendorName);
         if (conflict is not null) ShowGpuInfo("Dois drivers de vídeo instalados", conflict, InfoBarSeverity.Warning);
-
-        WindowsLevelSlider.Value = Math.Clamp(Settings.WindowsLevel, 0, 100);
-        WindowsLevelText.Text = $"{Settings.WindowsLevel}%";
-        OnlyGameMonitorSwitch.IsChecked = Settings.OnlyGameMonitor;
-        StartMinimizedSwitch.IsChecked = Settings.StartMinimized;
-        StartWithWindowsSwitch.IsChecked = StartupManager.IsEnabled;
-        FooterText.Text = $"VibranceCM {typeof(App).Assembly.GetName().Version?.ToString(3)} · Fechar a janela mantém o app rodando na bandeja.";
-        RefreshRules();
-
-        _loading = false;
     }
+
+    private void OnGpuChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(LoadGpu);
 
     private void ShowGpuInfo(string title, string message, InfoBarSeverity severity)
     {

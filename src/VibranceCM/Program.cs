@@ -21,6 +21,12 @@ internal static class Program
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         bool forceMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
 
+        // Erro em thread fora da UI derruba o processo: ao menos grava o log e devolve a tela ao normal.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex) App.OnFatalException(ex);
+        };
+
         var app = new App(forceMinimized);
         app.InitializeComponent();
 

@@ -111,4 +111,41 @@ public class VibranceControllerTests
         public void SetRawLevel(GpuDisplay display, int rawLevel) => throw new GpuException("falhou");
         public void Dispose() { }
     }
+
+    [Fact]
+    public void Driver_error_is_reported_once_and_recovery_is_signaled()
+    {
+        var (gpu, controller, _) = Create();
+        var errors = new List<string>();
+        int recovered = 0;
+        controller.Error += (_, message) => errors.Add(message);
+        controller.Recovered += (_, _) => recovered++;
+
+        gpu.Fail = true;
+        controller.Reevaluate();
+        controller.Reevaluate();
+        controller.Reevaluate();
+
+        Assert.Equal(2, errors.Count); // um por monitor, não um por checagem
+        Assert.True(controller.HasVibranceErrors);
+
+        gpu.Fail = false;
+        controller.Reevaluate();
+
+        Assert.Equal(1, recovered);
+        Assert.False(controller.HasVibranceErrors);
+    }
+
+    [Fact]
+    public void Replacing_the_provider_applies_the_current_state_to_the_new_monitors()
+    {
+        var (_, controller, _) = Create();
+        controller.OnForegroundChanged(new ForegroundInfo(1, GameExe, D1));
+
+        var newGpu = new FakeVibranceProvider(new VibranceRange(0, 100, 200), D1, D2, @"\\.\DISPLAY3");
+        controller.ReplaceProvider(newGpu);
+
+        Assert.All(newGpu.Levels.Values, level => Assert.Equal(200, level));
+        Assert.Same(newGpu, controller.Provider);
+    }
 }
