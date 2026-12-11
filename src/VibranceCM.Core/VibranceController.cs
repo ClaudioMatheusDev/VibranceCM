@@ -11,7 +11,7 @@ namespace VibranceCM.Core;
 /// </summary>
 public sealed class VibranceController
 {
-    private readonly IVibranceProvider? _provider;
+    private IVibranceProvider? _provider;
     private readonly IDisplayModeService? _displayModes;
     private AppSettings _settings;
     private ForegroundInfo? _foreground;
@@ -20,6 +20,8 @@ public sealed class VibranceController
     private string? _resolutionChangedOn;
     // Última troca recusada pelo monitor: não tenta de novo até o jogo sair da frente.
     private (string Device, DisplayMode Mode)? _failedResolution;
+    // Monitores cujo último ajuste de vibrância falhou: o erro é avisado uma vez, não a cada checagem.
+    private readonly HashSet<string> _failedVibrance = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="provider">GPU para a vibrância; null se não houver NVIDIA/AMD (a resolução continua funcionando).</param>
     /// <param name="displayModes">Serviço de resolução; null desativa a troca de resolução.</param>
@@ -40,8 +42,25 @@ public sealed class VibranceController
     /// <summary>Disparado quando a regra ativa muda.</summary>
     public event EventHandler? ActiveRuleChanged;
 
-    /// <summary>Disparado quando o driver ou o monitor recusa um ajuste.</summary>
+    /// <summary>Disparado quando o driver ou o monitor recusa um ajuste (uma vez por problema, não a cada checagem).</summary>
     public event EventHandler<string>? Error;
+
+    /// <summary>Disparado quando um monitor que vinha falhando voltou a aceitar a vibrância.</summary>
+    public event EventHandler? Recovered;
+
+    /// <summary>Há monitores recusando a vibrância agora (sinal de que a lista de monitores pode estar velha).</summary>
+    public bool HasVibranceErrors => _failedVibrance.Count > 0;
+
+    /// <summary>
+    /// Troca a GPU em uso (a lista de monitores foi relida) e reaplica o estado atual.
+    /// Quem chama é dono do provider antigo e deve descartá-lo.
+    /// </summary>
+    public void ReplaceProvider(IVibranceProvider? provider)
+    {
+        _provider = provider;
+        _failedVibrance.Clear();
+        Reevaluate();
+    }
 
     public void UpdateSettings(AppSettings settings)
     {
@@ -99,10 +118,13 @@ public sealed class VibranceController
             int target = display.Range.ToRaw(percent);
             if (_provider!.GetRawLevel(display) != target)
                 _provider.SetRawLevel(display, target);
+            if (_failedVibrance.Remove(display.DeviceName) && _failedVibrance.Count == 0)
+                Recovered?.Invoke(this, EventArgs.Empty);
         }
         catch (GpuException ex)
         {
-            Error?.Invoke(this, ex.Message);
+            if (_failedVibrance.Add(display.DeviceName))
+                Error?.Invoke(this, ex.Message);
         }
     }
 

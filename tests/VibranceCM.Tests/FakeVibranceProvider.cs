@@ -15,11 +15,15 @@ internal sealed class FakeVibranceProvider : IVibranceProvider
 
     public int SetCalls { get; private set; }
 
+    /// <summary>Simula o driver recusando as chamadas (monitor desligado, driver reiniciando).</summary>
+    public bool Fail { get; set; }
+
     public string VendorName => "Fake";
 
     public IReadOnlyList<GpuDisplay> Displays { get; }
 
-    public int GetRawLevel(GpuDisplay display) => Levels[display.DeviceName];
+    public int GetRawLevel(GpuDisplay display) =>
+        Fail ? throw new GpuException($"Falha simulada em {display.DeviceName}") : Levels[display.DeviceName];
 
     public void SetRawLevel(GpuDisplay display, int rawLevel)
     {

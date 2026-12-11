@@ -20,6 +20,19 @@ internal static class StartupManager
         }
     }
 
+    /// <summary>
+    /// Se a inicialização está ligada mas aponta para outro .exe (app movido ou versão nova em outra pasta),
+    /// passa a apontar para este. Devolve true se mudou algo.
+    /// </summary>
+    public static bool RepairPath()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        if (key?.GetValue(ValueName) is not string value || value.Equals(Command, StringComparison.OrdinalIgnoreCase))
+            return false;
+        key.SetValue(ValueName, Command);
+        return true;
+    }
+
     public static void SetEnabled(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
